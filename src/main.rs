@@ -11,6 +11,11 @@ use rig::streaming::{Item, StreamEvent};
 
 const PREAMBLE: &str = "You are a concise, helpful assistant. Prefer short answers.";
 
+/// Gemini retires models for new API keys over time (`gemini-2.5-flash` now
+/// returns 404). This is the model Google currently points new keys at; run
+/// `cargo run -- models` to see what yours can use, or set `GEMINI_MODEL`.
+const DEFAULT_MODEL: &str = "gemini-3.5-flash-lite";
+
 const USAGE: &str = "\
 rig-demo — Rig + Gemini
 
@@ -18,6 +23,7 @@ rig-demo — Rig + Gemini
   cargo run -- stream <question...>   streamed completion
   cargo run -- chat                   multi-turn REPL (empty line to quit)
   cargo run -- agent  <question...>   agent with tools (arithmetic, UTC clock)
+  cargo run -- models                 list the models your key can use
 ";
 
 #[tokio::main]
@@ -30,6 +36,7 @@ async fn main() -> Result<()> {
         Some("stream") => stream(join(&args[1..])).await,
         Some("chat") => chat().await,
         Some("agent") => agent(join(&args[1..])).await,
+        Some("models") => list_models().await,
         _ => {
             print!("{USAGE}");
             Ok(())
@@ -120,15 +127,28 @@ async fn agent(prompt: String) -> Result<()> {
     Ok(())
 }
 
+/// What this API key can actually use, straight from Google.
+async fn list_models() -> Result<()> {
+    let mut models: Vec<_> = client()?.list_models().await?.into_iter().collect();
+    models.sort_by(|a, b| a.id.cmp(&b.id));
+
+    for model in models {
+        println!("{:<40} {}", model.id, model.display_name());
+    }
+    Ok(())
+}
+
+/// The Gemini client; the key comes from `GEMINI_API_KEY`.
+fn client() -> Result<Gemini> {
+    Gemini::from_env()
+        .map_err(|e| anyhow::anyhow!("{e}"))
+        .context("GEMINI_API_KEY must be set — copy .env.example to .env")
+}
+
 /// The Gemini completion model, selected by `GEMINI_MODEL` or the default.
 fn model() -> Result<rig::Model<gemini::completion::GenerateContent>> {
-    let gemini = Gemini::from_env()
-        .map_err(|e| anyhow::anyhow!("{e}"))
-        .context("GEMINI_API_KEY must be set — copy .env.example to .env")?;
-
-    let name = std::env::var("GEMINI_MODEL")
-        .unwrap_or_else(|_| gemini::completion::GEMINI_2_5_FLASH.into());
-    Ok(gemini.completion(name))
+    let name = std::env::var("GEMINI_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.into());
+    Ok(client()?.completion(name))
 }
 
 fn join(args: &[String]) -> String {

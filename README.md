@@ -14,7 +14,14 @@ cp .env.example .env    # then paste your key into GEMINI_API_KEY
 
 Get a key at <https://aistudio.google.com/apikey>. The key is read from
 `GEMINI_API_KEY` by `Gemini::from_env()`; the model defaults to
-`gemini-2.5-flash` and can be changed with `GEMINI_MODEL`.
+`gemini-3.5-flash-lite` and can be changed with `GEMINI_MODEL`.
+
+Google retires models for new API keys (e.g. `gemini-2.5-flash` now returns
+404), so list what your key can use:
+
+```bash
+cargo run -- models
+```
 
 ## Run
 
@@ -23,6 +30,7 @@ cargo run -- ask    "Explain Rust's borrow checker in two sentences"
 cargo run -- stream "Write a haiku about cancellable async"
 cargo run -- chat
 cargo run -- agent  "What is 12345 * 6789, rounded to the nearest thousand? What time is it in UTC?"
+cargo run -- models
 ```
 
 `cargo run --` with no subcommand prints the usage.
@@ -35,12 +43,13 @@ cargo run -- agent  "What is 12345 * 6789, rounded to the nearest thousand? What
 | `stream` | `src/main.rs`   | `Model::stream`, reading `StreamEvent::Text` deltas |
 | `chat`   | `src/main.rs`   | `CompletionRequest::messages` to replay history each turn |
 | `agent`  | `src/main.rs`, `src/tools.rs` | `AgentBuilder` + `#[rig_tool]` functions, with the model running the tool loop |
+| `models` | `src/main.rs`   | `Gemini::list_models` — what the key is allowed to call |
 
 The core plumbing is three lines:
 
 ```rust
 let gemini = Gemini::from_env()?;                                   // GEMINI_API_KEY
-let model = gemini.completion(gemini::completion::GEMINI_2_5_FLASH); // Model<GenerateContent>
+let model = gemini.completion("gemini-3.5-flash-lite");           // Model<GenerateContent>
 let response = model.call(CompletionRequest::new("Who are you?")).await?;
 println!("{}", response.text());
 ```
