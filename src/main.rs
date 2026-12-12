@@ -112,6 +112,9 @@ async fn agent(prompt: String) -> Result<()> {
 
     let agent = AgentBuilder::new(model()?)
         .preamble(PREAMBLE)
+        // A run's turn budget defaults to 1 completion call. A tool-calling
+        // run needs at least one more turn to answer with the tool's result.
+        .default_max_turns(8)
         .tool(tools::Add)
         .tool(tools::NowUtc)
         .build();
