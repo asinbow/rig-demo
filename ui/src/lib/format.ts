@@ -1,5 +1,3 @@
-import type { Session } from "./types";
-
 const DAY = 24 * 60 * 60 * 1000;
 
 function startOfDay(date: Date): number {
@@ -28,34 +26,6 @@ export function relativeDay(timestamp: number): string {
     month: "short",
     day: "numeric",
   }).format(timestamp);
-}
-
-export interface SessionGroup {
-  label: string;
-  sessions: Session[];
-}
-
-export function groupSessions(sessions: Session[]): SessionGroup[] {
-  const today = startOfDay(new Date());
-  const groups: SessionGroup[] = [
-    { label: "Today", sessions: [] },
-    { label: "Yesterday", sessions: [] },
-    { label: "Previous 7 days", sessions: [] },
-    { label: "Older", sessions: [] },
-  ];
-
-  const ordered = [...sessions].sort((a, b) => b.updatedAt - a.updatedAt);
-
-  for (const session of ordered) {
-    const day = startOfDay(new Date(session.updatedAt));
-    const diff = Math.round((today - day) / DAY);
-    if (diff <= 0) groups[0].sessions.push(session);
-    else if (diff === 1) groups[1].sessions.push(session);
-    else if (diff < 7) groups[2].sessions.push(session);
-    else groups[3].sessions.push(session);
-  }
-
-  return groups.filter((group) => group.sessions.length > 0);
 }
 
 export function suggestTitle(text: string): string {

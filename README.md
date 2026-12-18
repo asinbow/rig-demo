@@ -8,7 +8,8 @@ message history, streaming replies, and Markdown everywhere.
 
 ## Current slice
 
-- Chat page with a session sidebar, search, and grouped history
+- Chat page with a session sidebar, search, and a flat history list sorted by
+  last activity (newest first)
 - Messages persist across reloads (localStorage for now; SQLite is next)
 - Markdown rendering for assistant **and** user messages: GFM tables, task
   lists, fenced code blocks with language labels and copy buttons

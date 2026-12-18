@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Plus, Search, Trash2 } from "lucide-react";
 import type { Session } from "../lib/types";
-import { groupSessions, relativeDay } from "../lib/format";
+import { relativeDay } from "../lib/format";
 import { Logo } from "./Logo";
 
 interface Props {
@@ -27,14 +27,13 @@ export function Sidebar({
 }: Props) {
   const [query, setQuery] = useState("");
 
-  const groups = useMemo(() => {
+  const items = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const filtered = needle
-      ? sessions.filter((session) =>
-          session.title.toLowerCase().includes(needle),
-        )
-      : sessions;
-    return groupSessions(filtered);
+    return sessions
+      .filter((session) =>
+        needle ? session.title.toLowerCase().includes(needle) : true,
+      )
+      .sort((a, b) => b.updatedAt - a.updatedAt);
   }, [sessions, query]);
 
   return (
@@ -61,48 +60,46 @@ export function Sidebar({
       </label>
 
       <nav className="session-list" aria-label="Chat history">
-        {groups.length === 0 ? (
+        {items.length === 0 ? (
           <div className="session-empty">No chats found</div>
         ) : (
-          groups.map((group) => (
-            <div key={group.label} className="session-group">
-              <div className="group-label">{group.label}</div>
-              {group.sessions.map((session) => {
-                const streaming = session.id === streamingSessionId;
-                return (
-                  <div
-                    key={session.id}
-                    className={`session-item ${
-                      session.id === activeId ? "active" : ""
-                    }`}
+          <div className="session-group">
+            <div className="group-label">Recent</div>
+            {items.map((session) => {
+              const streaming = session.id === streamingSessionId;
+              return (
+                <div
+                  key={session.id}
+                  className={`session-item ${
+                    session.id === activeId ? "active" : ""
+                  }`}
+                >
+                  <button
+                    type="button"
+                    className="session-main"
+                    onClick={() => onSelect(session.id)}
                   >
-                    <button
-                      type="button"
-                      className="session-main"
-                      onClick={() => onSelect(session.id)}
-                    >
-                      <span className="session-title">{session.title}</span>
-                      <span className="session-meta">
-                        {streaming ? (
-                          <span className="streaming-dot" title="Streaming" />
-                        ) : null}
-                        {streaming ? "Streaming…" : relativeDay(session.updatedAt)}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className="session-delete"
-                      onClick={() => onDelete(session.id)}
-                      title="Delete chat"
-                      aria-label={`Delete ${session.title}`}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          ))
+                    <span className="session-title">{session.title}</span>
+                    <span className="session-meta">
+                      {streaming ? (
+                        <span className="streaming-dot" title="Streaming" />
+                      ) : null}
+                      {streaming ? "Streaming…" : relativeDay(session.updatedAt)}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="session-delete"
+                    onClick={() => onDelete(session.id)}
+                    title="Delete chat"
+                    aria-label={`Delete ${session.title}`}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         )}
       </nav>
 
