@@ -200,6 +200,27 @@
 
 ---
 
+## D-011 产品命名：RigChat（Accepted）
+
+**Context**：需要统一产品名、crate 名、bundle id 与目录/仓库名，避免文档与代码里出现 `rig-demo`、`Rig Chat` 混用。
+
+**Decision**：
+
+- 产品名：`RigChat`
+- Rust crate / 二进制：`rigchat`（Cargo 包名只允许小写）
+- bundle id：`com.asinbow.rigchat`
+- 仓库与本地目录继续沿用 `rig-demo`，不因改名中断现有链接与提交历史
+
+**Consequences**
+
+- 代码、文档、日志、用户可见文案统一使用 `RigChat`
+- 目录/仓库名与产品名不一致，需在 README 首段说明
+- 后续若建立独立仓库，可迁移为 `rigchat`，bundle id 不变
+
+**Alternatives**：重命名目录与 GitHub 仓库（链接失效、需改所有文档引用）；保留 `rig-demo`（与产品定位不符）。
+
+---
+
 ## 待记录的决策（M1 前）
 
 - 摘要/记忆抽取用哪个模型（默认 flash-lite vs 更强模型）

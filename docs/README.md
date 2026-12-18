@@ -1,6 +1,6 @@
-# Rig Chat — 设计文档与规格
+# RigChat — 设计文档与规格
 
-本地优先的 AI 工作台：Tauri 2 桌面壳 + React 前端 + Rust Agent 运行时（Rig 0.47）+ Gemini。
+RigChat 是一个本地优先的 AI 工作台：Tauri 2 桌面壳 + React 前端 + Rust Agent 运行时（Rig 0.47）+ Gemini。
 本目录是实现前的设计与规格基线，后续代码以此为准。
 
 ## 文档索引
@@ -33,7 +33,6 @@
 1. **D-004（Proposed）** v1 用 SQLite-first，Postgres sidecar 作为 M4 可选里程碑。若坚持一开始就上 Postgres，改动集中在 `app-store`/`app-db`，不影响 IPC 与 agent 规格。
 2. **Windows 是否在首发范围**：影响 sidecar 打包与路径策略；当前文档按 macOS 首发、Linux 次之编写。
 3. **v1 工具集边界**：是否包含 `write_file` 与 `run_shell`。当前规格包含 `write_file`，`run_shell` 标记为 M7。
-4. **产品名与 bundle id**：当前使用 `Rig Chat` / `com.asinbow.rigchat` 作为占位。
 
 ## 基线版本
 
@@ -41,3 +40,4 @@
 - Tauri `2.x`、React + TypeScript、Vite
 - Gemini：默认 `gemini-3.5-flash-lite`，可配置；模型清单以运行时 `list_models` 为准
 - SQLite（WAL）；向量 `sqlite-vec`（v1）→ Postgres + pgvector（M4，可选）
+- 命名：产品 `RigChat`；Rust crate `rigchat`；bundle id `com.asinbow.rigchat`；仓库/目录沿用 `rig-demo`（见 D-011）

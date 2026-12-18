@@ -1,9 +1,9 @@
 [package]
-name = "rig-demo"
+name = "rigchat"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.97.1"
-description = "A small tour of the Rig agent framework with the Gemini client"
+description = "RigChat — a local-first AI workbench built with Rig and Gemini"
 
 [dependencies]
 rig = { version = "0.47.2", default-features = false, features = [

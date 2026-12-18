@@ -17,7 +17,7 @@ const PREAMBLE: &str = "You are a concise, helpful assistant. Prefer short answe
 const DEFAULT_MODEL: &str = "gemini-3.5-flash-lite";
 
 const USAGE: &str = "\
-rig-demo — Rig + Gemini
+rigchat — Rig + Gemini
 
   cargo run -- ask    <question...>   one-shot completion
   cargo run -- stream <question...>   streamed completion

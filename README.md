@@ -1,8 +1,12 @@
-# rig-demo
+# RigChat
 
-A small tour of [Rig](https://rig.rs) (v0.47) against Google Gemini: a one-shot
-completion, a streamed completion, a multi-turn chat, and an agent that calls
-your own Rust tools.
+RigChat is a local-first AI workbench: Tauri 2 desktop shell + React UI + Rust
+agent runtime (Rig 0.47) + Gemini. This repository currently holds the
+Rig + Gemini CLI demo and the design/spec baseline for the desktop app.
+
+The CLI demo is a small tour of [Rig](https://rig.rs) against Google Gemini: a
+one-shot completion, a streamed completion, a multi-turn chat, and an agent
+that calls your own Rust tools.
 
 ## Setup
 
