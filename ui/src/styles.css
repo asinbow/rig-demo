@@ -646,11 +646,17 @@ select:focus-visible {
   color: var(--faint);
 }
 
-.jump-latest {
+.jump-latest-wrap {
   position: sticky;
   bottom: 14px;
-  left: 50%;
-  transform: translateX(-50%);
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 22px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.jump-latest {
   display: grid;
   place-items: center;
   width: 32px;
@@ -660,6 +666,7 @@ select:focus-visible {
   background: var(--bg-elev);
   color: var(--muted);
   box-shadow: 0 6px 16px rgba(48, 38, 24, 0.12);
+  pointer-events: auto;
 }
 
 .jump-latest:hover {
@@ -904,83 +911,80 @@ select:focus-visible {
   opacity: 0.7;
 }
 
-.composer-tabs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-bottom: 5px;
-}
-
-.composer-tab {
-  padding: 2px 7px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  font-size: 10.5px;
-  color: var(--faint);
-}
-
-.composer-tab:hover:not(:disabled) {
-  color: var(--text);
-  background: var(--panel);
-}
-
-.composer-tab.active {
-  color: var(--text);
-  background: var(--panel);
-}
-
-.composer-tab:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.composer-tab-hint {
-  margin-left: auto;
-  font-size: 9.5px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--faint);
-}
-
-.composer textarea {
-  display: block;
-  width: 100%;
-  min-height: 26px;
+.composer-editor {
+  position: relative;
   max-height: 220px;
   margin: 1px 0 4px;
-  padding: 2px 2px;
-  border: 0;
-  resize: none;
+}
+
+.composer-editor .cm-editor,
+.composer-editor .cm-scroller,
+.composer-editor .atomic-cm-editor {
+  height: auto;
+  max-height: 220px;
+}
+
+.composer-editor .cm-editor {
   background: transparent;
-  color: var(--text);
+  outline: none;
+}
+
+.composer-editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+.composer-editor .cm-scroller {
+  max-height: 220px;
+  overflow-y: auto;
+  font-family: var(--sans);
+}
+
+.composer-editor .cm-content {
+  max-width: 100%;
+  padding-inline: 0;
+  font-family: var(--sans);
   font-size: 14.2px;
   line-height: 1.55;
+  color: var(--text);
+  caret-color: var(--accent);
 }
 
-.composer textarea::placeholder {
+/* Atomic's theme reserves 40vh below the document so the last line can
+ * scroll above center. That is right for a full-page editor and wrong
+ * for a chat composer. */
+.composer-editor .cm-editor .cm-scroller .cm-content {
+  padding-bottom: 0;
+}
+
+.composer-editor .cm-placeholder {
   color: var(--faint);
+  font-size: 14.2px;
 }
 
-.composer textarea:disabled {
-  cursor: not-allowed;
+.composer-editor .cm-line {
+  border-radius: 3px;
 }
 
-.composer textarea:focus-visible {
-  box-shadow: none;
-}
-
-.composer-preview {
-  max-height: 240px;
-  min-height: 48px;
-  overflow-y: auto;
-  margin: 1px 0 4px;
-  padding: 4px 4px 8px;
-  border-bottom: 1px dashed var(--border);
-}
-
-.composer-preview .markdown {
-  font-size: 13.4px;
+[data-theme="light"] .composer-editor .atomic-cm-editor {
+  --atomic-editor-font: var(--sans);
+  --atomic-editor-font-mono: var(--mono);
+  --atomic-editor-body-size: 14.2px;
+  --atomic-editor-body-leading: 1.55;
+  --atomic-editor-measure: 100%;
+  --atomic-editor-fg: var(--text);
+  --atomic-editor-fg-muted: var(--muted);
+  --atomic-editor-fg-faint: var(--faint);
+  --atomic-editor-bg: transparent;
+  --atomic-editor-bg-panel: var(--panel);
+  --atomic-editor-bg-surface: var(--bg-elev);
+  --atomic-editor-border: var(--border);
+  --atomic-editor-accent: var(--accent);
+  --atomic-editor-accent-bright: #d88a68;
+  --atomic-editor-accent-soft: var(--accent-soft);
+  --atomic-editor-link: var(--accent);
+  --atomic-editor-link-hover: #a84b2f;
+  --atomic-editor-code-bg: var(--code-bg);
+  --atomic-editor-selection-bg: rgba(191, 95, 63, 0.18);
 }
 
 .composer-bar {

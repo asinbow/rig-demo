@@ -1,12 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, Paperclip, Square } from "lucide-react";
+import { Prec } from "@codemirror/state";
+import { EditorView, keymap, placeholder } from "@codemirror/view";
+import {
+  AtomicCodeMirrorEditor,
+  type AtomicCodeMirrorEditorHandle,
+} from "@atomic-editor/editor";
+import "@atomic-editor/editor/styles.css";
 import { MODELS } from "../lib/types";
-import { Markdown } from "./Markdown";
 
 interface Props {
+  sessionId: string;
   value: string;
   onChange: (value: string) => void;
-  onSend: () => void;
+  onSend: (markdown: string) => void;
   onStop: () => void;
   streaming: boolean;
   busyElsewhere: boolean;
@@ -15,6 +22,7 @@ interface Props {
 }
 
 export function Composer({
+  sessionId,
   value,
   onChange,
   onSend,
@@ -24,28 +32,82 @@ export function Composer({
   model,
   onModelChange,
 }: Props) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [preview, setPreview] = useState(false);
-
-  useEffect(() => {
-    const node = textareaRef.current;
-    if (!node) return;
-    node.style.height = "0px";
-    node.style.height = `${Math.min(node.scrollHeight, 220)}px`;
-  }, [value, preview]);
-
-  useEffect(() => {
-    textareaRef.current?.focus();
-  }, []);
+  const editor = useRef<AtomicCodeMirrorEditorHandle | null>(null);
+  // Bumped whenever the draft changes from the outside (a suggestion, a
+  // send, a session switch). Atomic Editor owns the document after mount,
+  // so switching documents requires a remount.
+  const [documentEpoch, setDocumentEpoch] = useState(0);
+  const lastEmitted = useRef(value);
+  const sendRef = useRef<() => void>(() => {});
 
   const canSend = value.trim().length > 0 && !streaming && !busyElsewhere;
 
-  const send = () => {
-    if (!canSend) return;
-    onSend();
-    setPreview(false);
-    requestAnimationFrame(() => textareaRef.current?.focus());
+  sendRef.current = () => {
+    const markdown = editor.current?.getMarkdown() ?? value;
+    if (!markdown.trim() || streaming || busyElsewhere) return;
+    onSend(markdown);
   };
+
+  useEffect(() => {
+    if (value !== lastEmitted.current) {
+      lastEmitted.current = value;
+      setDocumentEpoch((epoch) => epoch + 1);
+    }
+  }, [value]);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => editor.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [documentEpoch]);
+
+  const extensions = useMemo(
+    () => [
+      // Keep the composer literal. Atomic Editor pairs brackets and
+      // emphasis markers for prose; in a chat box that turns a fast
+      // `**bold**` into stray trailing markers. We insert these marks
+      // exactly as typed and let the inline preview do the formatting.
+      Prec.highest(
+        EditorView.inputHandler.of((view, from, to, text) => {
+          if (
+            text !== "*" &&
+            text !== "_" &&
+            text !== "`" &&
+            text !== "["
+          ) {
+            return false;
+          }
+          view.dispatch({
+            changes: { from, to, insert: text },
+            selection: { anchor: from + text.length },
+            userEvent: "input.type",
+          });
+          return true;
+        }),
+      ),
+      Prec.highest(
+        keymap.of([
+          {
+            key: "Enter",
+            run: (view) => {
+              if (view.composing) return false;
+              sendRef.current();
+              return true;
+            },
+          },
+          {
+            key: "Mod-Enter",
+            run: (view) => {
+              if (view.composing) return false;
+              sendRef.current();
+              return true;
+            },
+          },
+        ]),
+      ),
+      placeholder("Ask anything, / for commands, @ for context…"),
+    ],
+    [],
+  );
 
   const options = MODELS.some((option) => option.id === model)
     ? MODELS
@@ -58,54 +120,22 @@ export function Composer({
           busyElsewhere ? "is-locked" : ""
         }`}
       >
-        <div className="composer-tabs">
-          <button
-            type="button"
-            className={`composer-tab ${!preview ? "active" : ""}`}
-            onClick={() => setPreview(false)}
-          >
-            Write
-          </button>
-          <button
-            type="button"
-            className={`composer-tab ${preview ? "active" : ""}`}
-            onClick={() => setPreview(true)}
-            disabled={!value.trim()}
-          >
-            Preview
-          </button>
-          <span className="composer-tab-hint">Markdown</span>
-        </div>
-
-        {preview ? (
-          <div className="composer-preview">
-            <Markdown>{value || "*Nothing to preview yet.*"}</Markdown>
-          </div>
-        ) : (
-          <textarea
-            ref={textareaRef}
-            rows={1}
-            value={value}
-            disabled={busyElsewhere}
-            placeholder={
-              busyElsewhere
-                ? "A reply is streaming in another chat…"
-                : "Ask anything, / for commands, @ for context…"
-            }
-            onChange={(event) => onChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (
-                event.key === "Enter" &&
-                !event.shiftKey &&
-                !event.nativeEvent.isComposing
-              ) {
-                event.preventDefault();
-                send();
-              }
+        <div className="composer-editor">
+          <AtomicCodeMirrorEditor
+            documentId={`${sessionId}:${documentEpoch}`}
+            markdownSource={value}
+            editorHandleRef={editor}
+            readOnly={busyElsewhere}
+            extensions={extensions}
+            onMarkdownChange={(markdown) => {
+              lastEmitted.current = markdown;
+              onChange(markdown);
             }}
-            aria-label="Message"
+            onLinkClick={(url) => {
+              window.open(url, "_blank", "noopener,noreferrer");
+            }}
           />
-        )}
+        </div>
 
         <div className="composer-bar">
           <button
@@ -147,7 +177,7 @@ export function Composer({
             <button
               type="button"
               className="send-button"
-              onClick={send}
+              onClick={() => sendRef.current()}
               disabled={!canSend}
               title="Send (Enter)"
               aria-label="Send message"
@@ -158,7 +188,7 @@ export function Composer({
         </div>
       </div>
       <div className="composer-hint">
-        Enter to send · Shift+Enter for a newline · Markdown supported
+        Enter to send · Shift+Enter for a newline · Markdown rendered inline
       </div>
     </div>
   );

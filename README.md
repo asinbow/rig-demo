@@ -13,8 +13,9 @@ message history, streaming replies, and Markdown everywhere.
 - Messages persist across reloads (localStorage for now; SQLite is next)
 - Markdown rendering for assistant **and** user messages: GFM tables, task
   lists, fenced code blocks with language labels and copy buttons
-- Composer with **Write / Preview** tabs, so you can draft Markdown before
-  sending
+- Composer uses `@atomic-editor/editor` (CodeMirror 6) for Obsidian-style
+  **inline preview**: raw Markdown stays the source of truth, formatting
+  renders in place as you type, and the cursor's line shows its syntax
 - Streaming replies over a Tauri channel, with stop support
 - Browser-only preview mode streams a mock reply, so the UI runs without a key
 
@@ -87,6 +88,17 @@ cli/              Rig + Gemini CLI demo
 docs/             Architecture, specs, ADRs, roadmap
 app-icon.svg      Source icon for `npx tauri icon`
 ```
+
+UI stack:
+
+| Piece | Library |
+| --- | --- |
+| App shell | Tauri 2 |
+| UI | React 19 + TypeScript + Vite |
+| Composer | `@atomic-editor/editor` (CodeMirror 6 inline Markdown preview) |
+| Message rendering | `react-markdown` + `remark-gfm` + `rehype-highlight` |
+| Icons | `lucide-react` |
+| Streaming | Tauri `Channel` + Rig `Streamed<Completion>` |
 
 ## How streaming works
 

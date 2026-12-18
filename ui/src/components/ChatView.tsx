@@ -39,6 +39,14 @@ export function ChatView({ session, streamingMessageId, onSuggestion }: Props) {
     if (pinned) scrollToBottom(false);
   }, [session.messages, streamingMessageId, pinned]);
 
+  // A new run always jumps back to the live edge, even if the user had
+  // scrolled up before pressing Enter.
+  useEffect(() => {
+    if (!streamingMessageId) return;
+    setPinned(true);
+    requestAnimationFrame(() => scrollToBottom(false));
+  }, [streamingMessageId]);
+
   const onScroll = () => {
     const node = scrollRef.current;
     if (!node) return;
@@ -84,17 +92,19 @@ export function ChatView({ session, streamingMessageId, onSuggestion }: Props) {
       </div>
 
       {!pinned && session.messages.length > 0 ? (
-        <button
-          type="button"
-          className="jump-latest"
-          onClick={() => {
-            setPinned(true);
-            scrollToBottom(true);
-          }}
-          aria-label="Jump to latest"
-        >
-          <ArrowDown size={16} />
-        </button>
+        <div className="jump-latest-wrap">
+          <button
+            type="button"
+            className="jump-latest"
+            onClick={() => {
+              setPinned(true);
+              scrollToBottom(true);
+            }}
+            aria-label="Jump to latest"
+          >
+            <ArrowDown size={16} />
+          </button>
+        </div>
       ) : null}
     </div>
   );

@@ -266,6 +266,28 @@
 
 ---
 
+## D-014 输入框 Markdown：Atomic Editor（CodeMirror 6）inline preview（Accepted）
+
+**Context**：Write / Preview 两个 tab 的来回切换打断输入；需要一个“边写边渲染”的输入框，同时保留原始 Markdown 作为可复制、可发送的数据。
+
+**Decision**：
+
+- 使用 `@atomic-editor/editor`（CodeMirror 6，Obsidian 式 live preview）
+- 原始 Markdown 是唯一数据源，装饰只影响显示；光标所在行显示原始语法
+- 关闭编辑器自带的括号/强调符自动配对（聊天输入里会留下多余 `****`）
+- 保留 Enter 发送、Shift+Enter 换行、IME 组合输入
+
+**Consequences**
+
+- 输入体验接近 Obsidian，没有预览切换
+- 依赖仍为 0.6.x（pre-1.0），升级需回归输入、粘贴、IME、取消
+- bundle 增加约 590 KB（gzip 约 200 KB）；后续可按路由懒加载
+- 若库不可维护，Composer 是唯一集成点；可换 Milkdown/MDXEditor，或直接用其导出的 `inlinePreview` 低层扩展
+
+**Alternatives**：Milkdown（更成熟但更重、WYSIWYG 语义）；TipTap + `@tiptap/markdown`（需要自建 Markdown round-trip）；MDXEditor（文档编辑器，过重）；textarea + 实时预览面板（不是 in-place）。
+
+---
+
 ## 待记录的决策（M1 前）
 
 - 摘要/记忆抽取用哪个模型（默认 flash-lite vs 更强模型）

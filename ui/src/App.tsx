@@ -90,8 +90,8 @@ export default function App() {
     }
   };
 
-  const send = async () => {
-    const text = draft.trim();
+  const send = async (textOverride?: string) => {
+    const text = (textOverride ?? draft).trim();
     if (!text || !activeSession || streaming) return;
 
     const now = Date.now();
@@ -265,6 +265,7 @@ export default function App() {
         open={sidebarOpen}
         onSelect={(id) => {
           setActiveId(id);
+          setDraft("");
           setSidebarOpen(false);
         }}
         onNew={newChat}
@@ -321,9 +322,10 @@ export default function App() {
         />
 
         <Composer
+          sessionId={activeSession.id}
           value={draft}
           onChange={setDraft}
-          onSend={() => void send()}
+          onSend={(markdown) => void send(markdown)}
           onStop={stop}
           streaming={Boolean(streamingHere)}
           busyElsewhere={busyElsewhere}
