@@ -75,6 +75,12 @@ cargo test
 Two offline tests: the UTC formatter, and a tool executed through Rig's
 `ToolAdapter` (the same dispatch path an agent uses — no API key needed).
 
+## Design docs
+
+The design and specifications for the full desktop app (Tauri + React + Rig,
+local knowledge/RAG, Postgres sidecar plan) live in [`docs/`](docs/README.md).
+They are the implementation baseline; this crate is the Gemini/Rig demo.
+
 ## Layout
 
 ```

@@ -1,0 +1,208 @@
+# 02 — 架构决策记录（ADR）
+
+状态：Draft v0.1 · 最后更新：2026-12-18
+
+格式：每条决策记录 Context / Decision / Consequences / Alternatives。
+标 **Proposed** 的条目尚未获得最终确认，但已按该方案编写规格。
+
+---
+
+## D-001 桌面壳：Tauri 2
+
+**Context**：需要本地文件/进程访问、小体积、可签名分发的桌面应用；前端团队希望用 React + TS。
+
+**Decision**：Tauri 2，Rust 后端承载全部敏感能力；不使用 Electron，也不起本地 HTTP server。
+
+**Consequences**
+
+- 打包体积小、内存占用低；Rust 与 agent 运行时同进程
+- 需要处理 Tauri 2 的权限/能力配置、签名与公证
+- Sidecar 与资源打包比 Electron 略繁琐（Postgres 见 D-005）
+
+**Alternatives**：Electron（生态成熟但体积大、Node 后端与 Rust agent 割裂）；纯 Web（无法满足本地文件/密钥要求）。
+
+---
+
+## D-002 Agent 运行时：Rig 0.47
+
+**Context**：需要在 Rust 内实现流式 agent loop、工具调用、hooks、结构化输出、会话记忆。
+
+**Decision**：使用 Rig `0.47.2`，只取 `rig` facade（`reqwest`、`rustls`、`agent`、`derive`、后续 `sqlite`/`memory`）。
+
+**Consequences**
+
+- 省掉自研 loop、工具调度、provider 适配
+- 锁定版本；升级需要回归（cassette + 集成测试）
+- 0.47 与旧教程 API 差异大，团队需按当前文档/源码开发
+
+**Alternatives**：自研 loop（可控但重复造轮子）；其他框架（生态/类型安全不如 Rig）。
+
+---
+
+## D-003 IPC：Tauri commands + Channel
+
+**Context**：需要按 run 隔离的流式事件、可取消、无需网络端口。
+
+**Decision**：
+
+- 请求/响应：`#[tauri::command]`
+- 流式：`tauri::ipc::Channel<UiEvent>`，每个 run 一个
+- 取消：独立 command，作用于 `RunManager`
+
+**Consequences**
+
+- 无本地 HTTP/WebSocket；减少攻击面与端口冲突
+- Cloud 版需要另写 HTTP/SSE adapter，但可复用 `RunService` trait
+- Webview 无法直接调用模型，符合安全模型
+
+**Alternatives**：本地 HTTP + SSE（便于 Cloud 复用，但增加端口、鉴权、防火墙问题）；全局 `emit`（无法按 run 隔离、易丢事件）。
+
+---
+
+## D-004 持久化基线：SQLite-first，Postgres 可选（Proposed）
+
+**Context**：Postgres sidecar 是最高实现风险；桌面单用户的数据规模通常 < 5 万 chunk。
+
+**Decision**：
+
+- v1 使用 SQLite（WAL）+ FTS5 + `sqlite-vec`（经 `rig-sqlite`）
+- 通过 `SessionRepo` / `KnowledgeRepo` / `VectorStoreIndex` trait 隔离
+- Postgres sidecar 作为 M4 可选里程碑，触发条件见 `specs/06-storage-sidecar.md`
+- 不同时双写；迁移用导出/导入，不做双存储
+
+**Consequences**
+
+- 打包零额外依赖、跨平台一致、启动快
+- sqlite-vec 为精确 KNN（无 ANN），规模上限约 5–10 万 chunk
+- Postgres 能力延后，但接口与 schema 已预留
+
+**Alternatives**：PG-first（实现风险前置）；双存储（一致性复杂，不建议 v1）。
+
+**待确认**：若坚持 PG-first，仅 `app-store`/`app-db` 与迁移计划变化，IPC/agent 规格不变。
+
+---
+
+## D-005 Postgres 连接：本地 TCP，而非 Unix socket（Accepted）
+
+**Context**：Unix socket 有 `sun_path` 长度限制（macOS ~104 字节），Windows 不支持；用户已选择本地端口。
+
+**Decision**：
+
+- `listen_addresses='127.0.0.1'`，启动时探测空闲端口
+- `scram-sha-256`，随机密码存 Keychain（开发环境可用 0600 文件）
+- 仅 loopback；不监听 `0.0.0.0`
+- 端口与 pid 写入应用运行目录，用于健康检查与清理
+
+**Consequences**
+
+- 跨平台一致，打包/调试简单
+- 本机进程理论上可尝试连接，依赖强密码与 loopback 边界
+- 端口冲突需要重试策略
+
+**Alternatives**：Unix socket（更严格但平台受限）；嵌入式进程内数据库（非 Postgres）。
+
+---
+
+## D-006 v1 向量检索：sqlite-vec 精确 KNN + FTS5
+
+**Context**：桌面语料规模有限；需要零运维、可打包。
+
+**Decision**：
+
+- 1536 维（Gemini MRL），cosine
+- `SqliteVectorStore` + `sqlite-vec`；k ≤ 4096（Rig 封装限制）
+- 混合检索：FTS5 + 向量，RRF 融合；不做 ANN
+- 索引/模型版本入库，换模型必须重建
+
+**Consequences**
+
+- 检索延迟随 chunk 数线性增长；> 5 万 chunk 需评估迁移
+- 过滤用 metadata/partition 列（sqlite-vec 限制：≤16 metadata、≤4 partition key）
+- 打包无 C 依赖问题（sqlite-vec C 源码编入二进制）
+
+**Alternatives**：LanceDB（Rust、ANN、嵌入式，可作为 M5 备选）；pgvector（M4）。
+
+---
+
+## D-007 历史与 RAG 的分工
+
+**Context**：把全部历史 embed 后检索噪声大、成本高。
+
+**Decision**：
+
+- 工作上下文 = 最近 N 条 + 滚动摘要（`rig-memory` 或自研）
+- 长期记忆 = 决策/事实/偏好条目，嵌入后语义召回
+- 原始会话 = FTS 精确检索 + 摘要嵌入，不作为每轮默认上下文
+- RAG 主要用于文档、skills、跨会话召回
+
+**Consequences**
+
+- token 成本可控；检索精度更高
+- 需要摘要任务与记忆抽取任务（可用便宜模型）
+
+**Alternatives**：全量历史向量化（不推荐）；纯窗口截断（会丢关键决策）。
+
+---
+
+## D-008 UI 事件协议：自定义 `UiEvent`
+
+**Context**：Rig 的 `MultiTurnStreamItem` 已 serde camelCase，但属于框架内部类型。
+
+**Decision**：定义 `UiEvent`（tag=`type`，camelCase），桥接层做映射；不把 Rig 类型直接暴露给前端。
+
+**Consequences**
+
+- Rig 升级不影响前端协议
+- 映射层需测试覆盖所有事件
+- 可裁剪 UI 不需要的细节（如 provider item）
+
+**Alternatives**：直接转发 Rig 枚举（快，但耦合强）。
+
+---
+
+## D-009 工具审批：Hook + 进程内挂起（v1）
+
+**Context**：需要在模型调用工具前询问用户。
+
+**Decision**：
+
+- `on_dispatch` hook 返回 `DispatchAction`
+- 需审批时写 `tool_executions(status=pending)`，emit 事件，await oneshot
+- 会话内"始终允许"只存内存，重启失效
+- 后续（M7）迁移到可序列化 `AgentRun`，支持跨进程恢复
+
+**Consequences**
+
+- 实现简单、低延迟
+- 应用崩溃会丢失 pending 审批（run 标记 interrupted）
+- 工具执行与审批在同一进程内，需防止死锁（超时/取消路径）
+
+**Alternatives**：一开始就做 durable run（复杂，但可跨重启恢复）。
+
+---
+
+## D-010 密钥与配置
+
+**Context**：Gemini key 不能进入 webview。
+
+**Decision**：
+
+- 生产：macOS Keychain（`keyring` crate）；开发：`.env`/环境变量
+- 配置（模型、温度、审批策略）存 SQLite `settings`
+- 日志与错误信息统一 redact（复用 `rig::redact` 或自研正则）
+
+**Consequences**
+
+- 用户换机需重新输入 key；可提供导入/导出（加密）
+- CI 使用环境变量 + cassette，不接触真实 key
+
+**Alternatives**：把 key 存配置文件（简单但风险高）。
+
+---
+
+## 待记录的决策（M1 前）
+
+- 摘要/记忆抽取用哪个模型（默认 flash-lite vs 更强模型）
+- 消息编辑/分支的存储粒度（整条替换 vs 版本链）
+- 默认 max_turns 与超时值
+- 是否内置 `run_shell` 到 v1（当前：M7）
