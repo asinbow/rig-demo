@@ -36,6 +36,14 @@ RigChat 是一个本地优先的 AI 工作台：Tauri 2 桌面壳 + React 前端
 3. **v1 工具集边界**：是否包含 `write_file` 与 `run_shell`。当前规格包含 `write_file`，`run_shell` 标记为 M7。
 4. **Telemetry 方案**：D-013 提议 v1 只接 Sentry（崩溃/错误）+ 本地 tracing；产品分析与 OTLP 延后到自有代理。若希望一开始就上 OTel，需要先搭代理。
 
+## 实现状态
+
+| 里程碑 | 状态 | 说明 |
+| --- | --- | --- |
+| M0（Tauri + 流式） | 完成 | `src-tauri` + `ui`；`stream_chat`/`cancel_chat`，浏览器 mock |
+| M0b（Postgres spike） | 未开始 | 见 `specs/06` |
+| M1（聊天 MVP） | 部分 | 聊天页、Markdown、localStorage 历史；SQLite 与设置页待做 |
+
 ## 基线版本
 
 - Rig `0.47.2`（锁定 minor，升级走独立 PR + cassette 回归）

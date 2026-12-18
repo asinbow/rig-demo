@@ -1,94 +1,102 @@
 # RigChat
 
-RigChat is a local-first AI workbench: Tauri 2 desktop shell + React UI + Rust
-agent runtime (Rig 0.47) + Gemini. This repository currently holds the
-Rig + Gemini CLI demo and the design/spec baseline for the desktop app.
+RigChat is a local-first AI workbench: a Tauri 2 desktop shell, a React chat UI,
+and a Rust agent runtime built on [Rig](https://rig.rs) with Google Gemini.
 
-The CLI demo is a small tour of [Rig](https://rig.rs) against Google Gemini: a
-one-shot completion, a streamed completion, a multi-turn chat, and an agent
-that calls your own Rust tools.
+The first vertical slice is in place: an OpenCode-style chat page with local
+message history, streaming replies, and Markdown everywhere.
 
-## Setup
+## Current slice
 
-Rust 1.97+ (Rig 0.47 is edition 2024).
+- Chat page with a session sidebar, search, and grouped history
+- Messages persist across reloads (localStorage for now; SQLite is next)
+- Markdown rendering for assistant **and** user messages: GFM tables, task
+  lists, fenced code blocks with language labels and copy buttons
+- Composer with **Write / Preview** tabs, so you can draft Markdown before
+  sending
+- Streaming replies over a Tauri channel, with stop support
+- Browser-only preview mode streams a mock reply, so the UI runs without a key
 
-```bash
-cp .env.example .env    # then paste your key into GEMINI_API_KEY
-```
+Not wired yet: SQLite/Tauri-side history, tools and approvals, RAG, Keychain
+settings. Those follow the [design docs](docs/README.md).
 
-Get a key at <https://aistudio.google.com/apikey>. The key is read from
-`GEMINI_API_KEY` by `Gemini::from_env()`; the model defaults to
-`gemini-3.5-flash-lite` and can be changed with `GEMINI_MODEL`.
+## Quick start
 
-Google retires models for new API keys (e.g. `gemini-2.5-flash` now returns
-404), so list what your key can use:
-
-```bash
-cargo run -- models
-```
-
-## Run
+Requirements: Rust 1.97+, Node 20+, Xcode command line tools (macOS).
 
 ```bash
-cargo run -- ask    "Explain Rust's borrow checker in two sentences"
-cargo run -- stream "Write a haiku about cancellable async"
-cargo run -- chat
-cargo run -- agent  "What is 12345 * 6789, rounded to the nearest thousand? What time is it in UTC?"
-cargo run -- models
+npm install                 # installs the Tauri CLI and the UI packages
+cp .env.example .env        # paste your Gemini key into GEMINI_API_KEY
+npm run tauri dev
 ```
 
-`cargo run --` with no subcommand prints the usage.
+Get a key at <https://aistudio.google.com/apikey>. The key is read in Rust via
+`Gemini::from_env()`; it never reaches the webview. The default model is
+`gemini-3.5-flash-lite`; pick another in the composer.
 
-## What each command shows
-
-| Command  | File            | Rig API |
-| -------- | --------------- | ------- |
-| `ask`    | `src/main.rs`   | `Model::call` with a `CompletionRequest` (preamble, temperature) |
-| `stream` | `src/main.rs`   | `Model::stream`, reading `StreamEvent::Text` deltas |
-| `chat`   | `src/main.rs`   | `CompletionRequest::messages` to replay history each turn |
-| `agent`  | `src/main.rs`, `src/tools.rs` | `AgentBuilder` + `#[rig_tool]` functions, with the model running the tool loop |
-| `models` | `src/main.rs`   | `Gemini::list_models` — what the key is allowed to call |
-
-The core plumbing is three lines:
-
-```rust
-let gemini = Gemini::from_env()?;                                   // GEMINI_API_KEY
-let model = gemini.completion("gemini-3.5-flash-lite");           // Model<GenerateContent>
-let response = model.call(CompletionRequest::new("Who are you?")).await?;
-println!("{}", response.text());
-```
-
-A tool is a plain function — `#[rig_tool]` derives the name, JSON schema, and
-`Tool` impl from the signature:
-
-```rust
-#[rig_tool(description = "Add two integers", params(a = "First operand", b = "Second operand"))]
-pub fn add(a: i64, b: i64) -> Result<i64, ToolExecutionError> {
-    Ok(a + b)
-}
-```
-
-`AgentBuilder::new(model).tool(tools::Add).build()` then hands it to the model.
-
-## Tests
+Google retires models for new API keys (`gemini-2.5-flash` already returns
+404). To see what your key can call:
 
 ```bash
-cargo test
+cargo run -p rigchat-cli -- models
 ```
 
-Two offline tests: the UTC formatter, and a tool executed through Rig's
-`ToolAdapter` (the same dispatch path an agent uses — no API key needed).
+### Browser preview (no key)
 
-## Design docs
+```bash
+npm run dev
+```
 
-The design and specifications for the full desktop app (Tauri + React + Rig,
-local knowledge/RAG, Postgres sidecar plan) live in [`docs/`](docs/README.md).
-They are the implementation baseline; this crate is the Gemini/Rig demo.
+Open <http://127.0.0.1:1420>. Replies are mocked and the sidebar says
+"Preview mode"; everything else (Markdown, history, composer) is real.
+
+## CLI demo
+
+The original Rig + Gemini tour still lives in `cli/`:
+
+```bash
+cargo run -p rigchat-cli -- ask    "Explain Rust's borrow checker in two sentences"
+cargo run -p rigchat-cli -- stream "Write a haiku about cancellable async"
+cargo run -p rigchat-cli -- chat
+cargo run -p rigchat-cli -- agent  "What is 12345 * 6789?"
+cargo run -p rigchat-cli -- models
+```
+
+It exercises `Model::call`, `Model::stream`, multi-turn history, and
+`AgentBuilder` + `#[rig_tool]`. See `cli/src/main.rs` and `cli/src/tools.rs`.
+
+## Build and test
+
+```bash
+npm run build                       # typecheck + Vite build
+cargo build -p rigchat-app          # desktop binary
+cargo test --workspace              # offline tests
+cargo clippy --workspace --all-targets
+```
+
+`cargo tauri build` produces the macOS bundle (icons already generated from
+`app-icon.svg`).
 
 ## Layout
 
 ```
-src/main.rs    client setup + the four subcommands
-src/tools.rs   #[rig_tool] functions and their tests
-.env.example   key + model override
+src-tauri/        Tauri app: window config, commands, Gemini streaming bridge
+ui/               React + TypeScript chat UI
+cli/              Rig + Gemini CLI demo
+docs/             Architecture, specs, ADRs, roadmap
+app-icon.svg      Source icon for `npx tauri icon`
 ```
+
+## How streaming works
+
+The webview never talks to Gemini. `stream_chat` receives the visible messages
+and a Tauri `Channel`, builds a Rig `CompletionRequest`, and forwards
+`StreamEvent::Text` deltas. `cancel_chat` flips a per-run flag; the stream is
+dropped on the Rust side.
+
+## Design docs
+
+The implementation baseline for the full product (SQLite, tools and approvals,
+RAG, Postgres sidecar, telemetry) lives in [`docs/`](docs/README.md). Start with
+[`docs/design/01-architecture.md`](docs/design/01-architecture.md) and
+[`docs/specs/07-roadmap.md`](docs/specs/07-roadmap.md).

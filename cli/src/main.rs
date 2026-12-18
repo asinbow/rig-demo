@@ -19,11 +19,11 @@ const DEFAULT_MODEL: &str = "gemini-3.5-flash-lite";
 const USAGE: &str = "\
 rigchat — Rig + Gemini
 
-  cargo run -- ask    <question...>   one-shot completion
-  cargo run -- stream <question...>   streamed completion
-  cargo run -- chat                   multi-turn REPL (empty line to quit)
-  cargo run -- agent  <question...>   agent with tools (arithmetic, UTC clock)
-  cargo run -- models                 list the models your key can use
+  cargo run -p rigchat-cli -- ask    <question...>   one-shot completion
+  cargo run -p rigchat-cli -- stream <question...>   streamed completion
+  cargo run -p rigchat-cli -- chat                   multi-turn REPL (empty line to quit)
+  cargo run -p rigchat-cli -- agent  <question...>   agent with tools (arithmetic, UTC clock)
+  cargo run -p rigchat-cli -- models                 list the models your key can use
 ";
 
 #[tokio::main]
@@ -160,7 +160,7 @@ fn join(args: &[String]) -> String {
 
 fn require_prompt(prompt: &str, subcommand: &str) -> Result<()> {
     if prompt.trim().is_empty() {
-        bail!("usage: cargo run -- {subcommand} <prompt>");
+        bail!("usage: cargo run -p rigchat-cli -- {subcommand} <prompt>");
     }
     Ok(())
 }

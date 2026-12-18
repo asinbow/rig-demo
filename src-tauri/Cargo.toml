@@ -1,0 +1,23 @@
+[package]
+name = "rigchat-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "RigChat desktop app"
+
+[lib]
+name = "rigchat_app"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+dotenvy.workspace = true
+futures.workspace = true
+rig.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }
+tokio.workspace = true
+tokio-util.workspace = true
