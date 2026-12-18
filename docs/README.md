@@ -16,6 +16,7 @@ RigChat 是一个本地优先的 AI 工作台：Tauri 2 桌面壳 + React 前端
 | [specs/05-knowledge-rag.md](specs/05-knowledge-rag.md) | 知识库、skills、长期记忆、检索与评估 | Draft v0.1 |
 | [specs/06-storage-sidecar.md](specs/06-storage-sidecar.md) | SQLite 运维、Postgres sidecar、迁移与回滚 | Draft v0.1 |
 | [specs/07-roadmap.md](specs/07-roadmap.md) | M0–M8 里程碑、验收口径与测试策略 | Draft v0.1 |
+| [specs/08-telemetry.md](specs/08-telemetry.md) | Telemetry、隐私、客户端 key 与滥用防护 | Proposed v0.1 |
 
 ## 约定
 
@@ -33,6 +34,7 @@ RigChat 是一个本地优先的 AI 工作台：Tauri 2 桌面壳 + React 前端
 1. **D-004（Proposed）** v1 用 SQLite-first，Postgres sidecar 作为 M4 可选里程碑。若坚持一开始就上 Postgres，改动集中在 `app-store`/`app-db`，不影响 IPC 与 agent 规格。
 2. **Windows 是否在首发范围**：影响 sidecar 打包与路径策略；当前文档按 macOS 首发、Linux 次之编写。
 3. **v1 工具集边界**：是否包含 `write_file` 与 `run_shell`。当前规格包含 `write_file`，`run_shell` 标记为 M7。
+4. **Telemetry 方案**：D-013 提议 v1 只接 Sentry（崩溃/错误）+ 本地 tracing；产品分析与 OTLP 延后到自有代理。若希望一开始就上 OTel，需要先搭代理。
 
 ## 基线版本
 

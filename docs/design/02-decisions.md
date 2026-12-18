@@ -221,6 +221,51 @@
 
 ---
 
+## D-012 Telemetry 姿态：opt-in、无内容、客户端 key 只用于写入（Accepted）
+
+**Context**：应用会分发给其他用户，二进制中的 key 可被提取；同时需要崩溃与性能可观测性。
+
+**Decision**：
+
+- 默认关闭，首次启动分别征求“崩溃报告”和“使用统计”同意
+- 不采集 prompt、回复、文件内容、工具参数/结果，不做 session replay
+- 客户端只允许使用 write-only 的 ingest key（Sentry DSN、PostHog project key 等）
+- 任何能读数据/改配置/计费/调用 LLM 的 key 不得进入客户端；需要时经自有代理
+- `RIGCHAT_TELEMETRY=0` 可完全关闭；CI 默认关闭
+
+**Consequences**
+
+- v1 可直连 Sentry，无需后端
+- 直连 key 可能被刷量：依赖厂商限流、spike protection、轮换
+- 产品分析/OTel 需要一个轻量代理（M5+）
+- 用户信任成本降低，但需要维护隐私文案与删除流程
+
+**Alternatives**：默认开启（合规与信任风险）；全量采集内容（隐私风险）；完全不做 telemetry（失去可观测性）。
+
+---
+
+## D-013 v1 Telemetry 实现：Sentry + 本地 tracing（Proposed）
+
+**Context**：需要在有限工期内获得可行动的崩溃与错误信息，同时避免过早引入代理与多厂商。
+
+**Decision**：
+
+- Rust 侧 `tracing` + `tracing-subscriber` 本地滚动日志（7 天，redacted）
+- Sentry Rust SDK（`sentry` + `sentry-tracing`）接收 opt-in 的 panic/错误；前端错误经 command 转发
+- DSN 通过构建期 `SENTRY_DSN` 注入；未设置则禁用；开源构建不含 DSN
+- 暂不接 PostHog/OTLP/LLM 观测；M5 后经自有代理补充
+- 原生崩溃（segfault）暂不引入 Crashpad；先覆盖 panic 与 JS/Rust 错误
+
+**Consequences**
+
+- 接入成本低，CI 可完全关闭
+- 看不到原生崩溃与端到端 trace；后续需补
+- 换厂商时只改 `telemetry` 模块，不影响业务
+
+**Alternatives**：直接上 OTel + 自建后端（重）；PostHog + Sentry 同时接（v1 复杂）；只写本地日志（无法远程发现崩溃）。
+
+---
+
 ## 待记录的决策（M1 前）
 
 - 摘要/记忆抽取用哪个模型（默认 flash-lite vs 更强模型）

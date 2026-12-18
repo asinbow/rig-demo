@@ -144,7 +144,7 @@
 
 - Cassette 回归集覆盖：流式、工具、审批、429、模型下线、取消
 - Playwright：mock IPC 的关键路径；打包冒烟
-- 日志与 telemetry（opt-in）；崩溃报告开关
+- 日志与 telemetry（opt-in，见 `specs/08-telemetry.md`）；崩溃报告开关
 - 签名、公证、自动更新；迁移/备份演练
 - 性能：首 token、检索 p95、冷启动
 - **验收**：另一台 Mac 安装签名包；自动更新；数据不丢
