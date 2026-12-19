@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import { isTauri } from "./chat";
 import { DEFAULT_MODEL, type ChatMessage, type Session } from "./types";
 
 const SESSIONS_KEY = "rigchat.sessions.v1";
@@ -46,32 +48,80 @@ function isSession(value: unknown): value is Session {
   );
 }
 
-function readSessions(): Session[] {
+function normalizeSession(session: Session): Session {
+  return {
+    ...session,
+    // A reply that was streaming when the app closed will never resume in
+    // this slice. Mark it so the UI does not show a caret forever.
+    messages: session.messages.map((message) =>
+      message.status === "streaming"
+        ? { ...message, status: "cancelled" as const }
+        : message,
+    ),
+  };
+}
+
+function readLocalSessions(): Session[] {
   try {
     const raw = localStorage.getItem(SESSIONS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isSession).map((session) => ({
-      ...session,
-      // A reply that was streaming when the app closed will never resume in
-      // this slice. Mark it so the UI does not show a caret forever.
-      messages: session.messages.map((message) =>
-        message.status === "streaming"
-          ? { ...message, status: "cancelled" as const }
-          : message,
-      ),
-    }));
+    return parsed.filter(isSession).map(normalizeSession);
   } catch {
     return [];
   }
 }
 
-export function saveSessions(sessions: Session[]): void {
+/** Load from PostgreSQL when running under Tauri, localStorage in a browser. */
+export async function loadSessions(): Promise<Session[]> {
+  if (!isTauri) return readLocalSessions();
+  const sessions = await invoke<Session[]>("load_sessions");
+  return sessions.filter(isSession).map(normalizeSession);
+}
+
+/** Persist the whole visible state. localStorage is only the browser preview. */
+export async function persistSessions(sessions: Session[]): Promise<void> {
+  if (!isTauri) {
+    saveLocalSessions(sessions);
+    return;
+  }
+  await invoke("save_sessions", { sessions });
+}
+
+function saveLocalSessions(sessions: Session[]): void {
   try {
     localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
   } catch {
     // Storage full or unavailable: the app still works for this session.
+  }
+}
+
+/** Kept for browser preview mode. */
+export function saveSessions(sessions: Session[]): void {
+  saveLocalSessions(sessions);
+}
+
+const LEGACY_MIGRATION_KEY = "rigchat.postgresMigration.v1";
+
+/** Sessions left behind by the pre-Postgres localStorage slice. */
+export function legacyLocalSessions(): Session[] {
+  return readLocalSessions();
+}
+
+export function legacyMigrationDone(): boolean {
+  try {
+    return localStorage.getItem(LEGACY_MIGRATION_KEY) === "done";
+  } catch {
+    return true;
+  }
+}
+
+export function markLegacyMigrationDone(): void {
+  try {
+    localStorage.setItem(LEGACY_MIGRATION_KEY, "done");
+  } catch {
+    // If this fails the next boot may attempt the import again.
   }
 }
 
@@ -107,7 +157,7 @@ export function loadBootstrap(): Bootstrap {
     }
   })();
 
-  const sessions = readSessions();
+  const sessions = readLocalSessions();
   if (sessions.length === 0) {
     const session = createSession(storedModel);
     return { sessions: [session], activeId: session.id, model: storedModel };

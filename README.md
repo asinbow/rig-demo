@@ -10,7 +10,10 @@ message history, streaming replies, and Markdown everywhere.
 
 - Chat page with a session sidebar, search, and a flat history list sorted by
   last activity (newest first)
-- Messages persist across reloads (localStorage for now; SQLite is next)
+- Messages persist in a local **PostgreSQL sidecar**: the app initializes the
+  cluster, starts it on a random `127.0.0.1` port with scram auth, and runs
+  SQL migrations on startup
+- One-time import of the earlier localStorage history into Postgres
 - Markdown rendering for assistant **and** user messages: GFM tables, task
   lists, fenced code blocks with language labels and copy buttons
 - Composer uses `@atomic-editor/editor` (CodeMirror 6) for Obsidian-style
@@ -19,12 +22,23 @@ message history, streaming replies, and Markdown everywhere.
 - Streaming replies over a Tauri channel, with stop support
 - Browser-only preview mode streams a mock reply, so the UI runs without a key
 
-Not wired yet: SQLite/Tauri-side history, tools and approvals, RAG, Keychain
-settings. Those follow the [design docs](docs/README.md).
+Not wired yet: tools and approvals, RAG/pgvector, Keychain settings,
+single-instance enforcement. Those follow the [design docs](docs/README.md).
+
+## Requirements
+
+- Rust 1.97+, Node 20+, Xcode command line tools (macOS)
+- PostgreSQL binaries for the sidecar. In development the app finds them via
+  `pg_config`/`PATH` (Homebrew `postgresql@14` works); for a packaged app set
+  `RIGCHAT_PG_BIN` or bundle them under `<resources>/pg/bin`.
+  `brew install postgresql@14` if `initdb` is missing.
+- A Gemini API key.
+
+No manual database setup is needed: the sidecar lives in
+`~/Library/Application Support/com.asinbow.rigchat/` (`pgdata`, password file,
+`postgres-state.json`).
 
 ## Quick start
-
-Requirements: Rust 1.97+, Node 20+, Xcode command line tools (macOS).
 
 ```bash
 npm install                 # installs the Tauri CLI and the UI packages
@@ -82,7 +96,7 @@ cargo clippy --workspace --all-targets
 ## Layout
 
 ```
-src-tauri/        Tauri app: window config, commands, Gemini streaming bridge
+src-tauri/        Tauri app, PostgreSQL sidecar, SQL migrations, Gemini bridge
 ui/               React + TypeScript chat UI
 cli/              Rig + Gemini CLI demo
 docs/             Architecture, specs, ADRs, roadmap
@@ -97,6 +111,7 @@ UI stack:
 | UI | React 19 + TypeScript + Vite |
 | Composer | `@atomic-editor/editor` (CodeMirror 6 inline Markdown preview) |
 | Message rendering | `react-markdown` + `remark-gfm` + `rehype-highlight` |
+| Storage | PostgreSQL sidecar + `sqlx` migrations |
 | Icons | `lucide-react` |
 | Streaming | Tauri `Channel` + Rig `Streamed<Completion>` |
 

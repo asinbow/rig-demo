@@ -1,7 +1,10 @@
 # 06 — 存储与 Postgres Sidecar
 
-状态：Draft v0.1 · 最后更新：2026-12-18
-决策：D-004（SQLite-first，Proposed）· D-005（本地 TCP）· D-006（sqlite-vec）
+状态：Draft v0.1 · 最后更新：2026-12-19
+实现：**v1 已使用 Postgres sidecar（D-015，取代 D-004）**
+> 注：§1 的 SQLite 方案仅保留为历史/浏览器预览参考；桌面端当前读写 Postgres。
+> 已实现：自动 `initdb`、本地 TCP + scram、随机端口、启动迁移、旧 localStorage 导入。
+> 待实现：Postgres 二进制/扩展打包、pgvector、单实例保护、备份 UI。
 
 ## 1. v1：SQLite
 

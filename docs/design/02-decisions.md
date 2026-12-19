@@ -59,7 +59,7 @@
 
 ---
 
-## D-004 持久化基线：SQLite-first，Postgres 可选（Proposed）
+## D-004 持久化基线：SQLite-first，Postgres 可选（Superseded by D-015）
 
 **Context**：Postgres sidecar 是最高实现风险；桌面单用户的数据规模通常 < 5 万 chunk。
 
@@ -285,6 +285,31 @@
 - 若库不可维护，Composer 是唯一集成点；可换 Milkdown/MDXEditor，或直接用其导出的 `inlinePreview` 低层扩展
 
 **Alternatives**：Milkdown（更成熟但更重、WYSIWYG 语义）；TipTap + `@tiptap/markdown`（需要自建 Markdown round-trip）；MDXEditor（文档编辑器，过重）；textarea + 实时预览面板（不是 in-place）。
+
+---
+
+## D-015 v1 持久化改为 Postgres sidecar（Accepted，取代 D-004）
+
+**Context**：用户明确要求聊天记录存 Postgres，并开始集成 sidecar；SQLite-first 的 D-004 不再适用。
+
+**Decision**：
+
+- v1 使用随应用启动的 PostgreSQL sidecar（开发用 Homebrew/`RIGCHAT_PG_BIN`，打包再内置资源）
+- 仅监听 `127.0.0.1` + 随机端口；scram-sha-256；密码文件 0600
+- 数据目录 `~/Library/Application Support/com.asinbow.rigchat/pgdata`
+- 启动时自动 `initdb`、启动、建库、跑 `sqlx` migrations；退出/下次启动时清理
+- 会话/消息表按 `specs/03-data-model.md` 的 Postgres 目标 schema 落地
+- 一次性导入旧 localStorage 历史；之后 Postgres 为唯一来源
+- pgvector 暂不启用，RAG 阶段再加扩展与迁移
+
+**Consequences**
+
+- 开发/分发需要 PostgreSQL 二进制；打包体积与签名工作后移
+- 应用启动多出 ~1s（首次 initdb 更久）
+- 需要单实例保护：第二个实例不得停掉第一个实例的数据库（当前未做，风险已知）
+- 浏览器预览仍用 localStorage，和桌面数据不互通
+
+**Alternatives**：D-004 SQLite-first（被取代）；远程 Postgres（离线不可用）；嵌入式 DuckDB（非目标）。
 
 ---
 

@@ -1,7 +1,8 @@
 # 03 — 数据模型
 
-状态：Draft v0.1 · 最后更新：2026-12-18
-v1 实现：SQLite（WAL）。M4 目标：Postgres 18 + pgvector 1.0（本地 TCP）。
+状态：Draft v0.1 · 最后更新：2026-12-19
+实现：**v1 使用 Postgres sidecar（D-015）**；§3 的 SQLite DDL 保留为历史与浏览器预览参考。
+当前表：`sessions`、`messages`（见 `src-tauri/migrations/0001_sessions.sql`），按 `save_sessions` 整体写入。
 
 ## 1. 约定
 

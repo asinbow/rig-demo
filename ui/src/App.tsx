@@ -2,20 +2,26 @@ import { useEffect, useRef, useState } from "react";
 import { Menu, Sparkles } from "lucide-react";
 import { ChatView } from "./components/ChatView";
 import { Composer } from "./components/Composer";
+import { Logo } from "./components/Logo";
 import { Sidebar } from "./components/Sidebar";
 import { cancelChat, isTauri, streamChat } from "./lib/chat";
 import { suggestTitle } from "./lib/format";
 import {
   createSession,
+  legacyLocalSessions,
+  legacyMigrationDone,
   loadBootstrap,
+  loadSessions,
+  markLegacyMigrationDone,
   newId,
+  persistSessions,
   saveActiveId,
   saveModel,
   saveSessions,
 } from "./lib/storage";
-import { MODELS, type ChatMessage, type Session } from "./lib/types";
+import { DEFAULT_MODEL, MODELS, type ChatMessage, type Session } from "./lib/types";
 
-const BOOT = loadBootstrap();
+const browserBoot = isTauri ? null : loadBootstrap();
 
 interface Streaming {
   runId: string;
@@ -28,39 +34,119 @@ function modelLabel(model: string): string {
   return MODELS.find((option) => option.id === model)?.label ?? model;
 }
 
+function BootScreen({ error }: { error: string | null }) {
+  return (
+    <div className="boot-screen">
+      <Logo size={44} />
+      <h1>{error ? "Could not open chat storage" : "Starting RigChat"}</h1>
+      <p>{error ?? "Starting the local PostgreSQL sidecar…"}</p>
+      {error ? (
+        <button type="button" onClick={() => window.location.reload()}>
+          Retry
+        </button>
+      ) : (
+        <div className="boot-spinner" aria-label="Loading" />
+      )}
+    </div>
+  );
+}
+
 export default function App() {
-  const [sessions, setSessions] = useState<Session[]>(BOOT.sessions);
-  const [activeId, setActiveId] = useState(BOOT.activeId);
-  const [lastModel, setLastModel] = useState(BOOT.model);
+  const [sessions, setSessions] = useState<Session[] | null>(
+    browserBoot?.sessions ?? null,
+  );
+  const [activeId, setActiveId] = useState(browserBoot?.activeId ?? "");
+  const [lastModel, setLastModel] = useState(browserBoot?.model ?? DEFAULT_MODEL);
+  const [ready, setReady] = useState(Boolean(browserBoot));
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [storageError, setStorageError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [streaming, setStreaming] = useState<Streaming | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const streamingRef = useRef<Streaming | null>(null);
 
-  const activeSession = sessions.find((session) => session.id === activeId) ?? sessions[0];
+  const activeSession =
+    sessions?.find((session) => session.id === activeId) ?? sessions?.[0];
   const streamingHere =
     streaming && activeSession && streaming.sessionId === activeSession.id
       ? streaming
       : null;
-  const busyElsewhere = Boolean(streaming && activeSession && streaming.sessionId !== activeSession.id);
+  const busyElsewhere = Boolean(
+    streaming && activeSession && streaming.sessionId !== activeSession.id,
+  );
 
+  // Tauri loads from PostgreSQL; the browser preview keeps localStorage.
   useEffect(() => {
-    const timer = window.setTimeout(() => saveSessions(sessions), 250);
+    if (isTauri === false) return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        let loaded = await loadSessions();
+
+        // One-time import of the pre-Postgres localStorage history. It only
+        // wins when Postgres has no messages yet, so a later empty state
+        // cannot resurrect deleted chats.
+        if (!legacyMigrationDone()) {
+          const legacy = legacyLocalSessions();
+          const databaseIsEmpty = loaded.every(
+            (session) => session.messages.length === 0,
+          );
+          if (databaseIsEmpty && legacy.some((session) => session.messages.length > 0)) {
+            await persistSessions(legacy);
+            loaded = legacy;
+          }
+          markLegacyMigrationDone();
+        }
+
+        if (loaded.length === 0) {
+          const session = createSession(DEFAULT_MODEL);
+          await persistSessions([session]);
+          loaded = [session];
+        }
+        if (cancelled) return;
+        setSessions(loaded);
+        setActiveId(loaded[0].id);
+        setLastModel(loaded[0].model);
+        setReady(true);
+      } catch (error) {
+        if (!cancelled) {
+          setBootError(error instanceof Error ? error.message : String(error));
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Persist after edits, renames, deletes and completed runs. Saves are
+  // skipped while a reply streams; `send` writes the user turn up front.
+  useEffect(() => {
+    if (!ready || !sessions || streaming) return;
+    const timer = window.setTimeout(() => {
+      persistSessions(sessions)
+        .then(() => setStorageError(null))
+        .catch((error) => setStorageError(String(error)));
+    }, 400);
     return () => window.clearTimeout(timer);
-  }, [sessions]);
+  }, [sessions, ready, streaming]);
 
+  // Browser-only fallbacks: localStorage flush and UI selection.
   useEffect(() => {
+    if (isTauri || !sessions) return;
     const flush = () => saveSessions(sessions);
     window.addEventListener("beforeunload", flush);
     return () => window.removeEventListener("beforeunload", flush);
   }, [sessions]);
 
   useEffect(() => {
-    saveActiveId(activeId);
+    if (!isTauri) saveActiveId(activeId);
   }, [activeId]);
 
   useEffect(() => {
-    saveModel(lastModel);
+    if (!isTauri) saveModel(lastModel);
   }, [lastModel]);
 
   const updateMessage = (
@@ -69,17 +155,19 @@ export default function App() {
     update: (message: ChatMessage) => ChatMessage,
   ) => {
     setSessions((previous) =>
-      previous.map((session) =>
-        session.id === sessionId
-          ? {
-              ...session,
-              updatedAt: Date.now(),
-              messages: session.messages.map((message) =>
-                message.id === messageId ? update(message) : message,
-              ),
-            }
-          : session,
-      ),
+      previous
+        ? previous.map((session) =>
+            session.id === sessionId
+              ? {
+                  ...session,
+                  updatedAt: Date.now(),
+                  messages: session.messages.map((message) =>
+                    message.id === messageId ? update(message) : message,
+                  ),
+                }
+              : session,
+          )
+        : previous,
     );
   };
 
@@ -92,7 +180,7 @@ export default function App() {
 
   const send = async (textOverride?: string) => {
     const text = (textOverride ?? draft).trim();
-    if (!text || !activeSession || streaming) return;
+    if (!text || !activeSession || !sessions || streaming) return;
 
     const now = Date.now();
     const userMessage: ChatMessage = {
@@ -111,25 +199,31 @@ export default function App() {
     };
 
     const title =
-      activeSession.title === "New chat" ? suggestTitle(text) : activeSession.title;
+      activeSession.title === "New chat"
+        ? suggestTitle(text)
+        : activeSession.title;
     const requestMessages = [...activeSession.messages, userMessage].map(
       ({ role, content }) => ({ role, content }),
     );
 
-    setSessions((previous) =>
-      previous.map((session) =>
-        session.id === activeSession.id
-          ? {
-              ...session,
-              title,
-              updatedAt: now,
-              messages: [...session.messages, userMessage, assistantMessage],
-            }
-          : session,
-      ),
+    const nextSessions = sessions.map((session) =>
+      session.id === activeSession.id
+        ? {
+            ...session,
+            title,
+            updatedAt: now,
+            messages: [...session.messages, userMessage, assistantMessage],
+          }
+        : session,
     );
+
+    setSessions(nextSessions);
     setDraft("");
     setLastModel(activeSession.model);
+    // Keep the user's turn durable before the model starts.
+    void persistSessions(nextSessions).catch((error) =>
+      setStorageError(String(error)),
+    );
 
     const run: Streaming = {
       runId: newId(),
@@ -178,8 +272,6 @@ export default function App() {
       },
     });
 
-    // The command may resolve without a final event (for example if the
-    // window closed or the stream ended early). Do not leave a caret forever.
     if (!finished && !run.signal.cancelled) {
       updateMessage(run.sessionId, run.messageId, (message) =>
         message.status === "streaming"
@@ -204,14 +296,16 @@ export default function App() {
   };
 
   const newChat = () => {
+    if (!sessions) return;
     const session = createSession(lastModel);
-    setSessions((previous) => [session, ...previous]);
+    setSessions([session, ...sessions]);
     setActiveId(session.id);
     setDraft("");
     setSidebarOpen(false);
   };
 
   const removeChat = (id: string) => {
+    if (!sessions) return;
     if (!window.confirm("Delete this chat? This cannot be undone.")) return;
 
     if (streamingRef.current?.sessionId === id) stop();
@@ -232,18 +326,22 @@ export default function App() {
     setLastModel(model);
     if (!activeSession) return;
     setSessions((previous) =>
-      previous.map((session) =>
-        session.id === activeSession.id ? { ...session, model } : session,
-      ),
+      previous
+        ? previous.map((session) =>
+            session.id === activeSession.id ? { ...session, model } : session,
+          )
+        : previous,
     );
   };
 
   const renameChat = (title: string) => {
     if (!activeSession) return;
     setSessions((previous) =>
-      previous.map((session) =>
-        session.id === activeSession.id ? { ...session, title } : session,
-      ),
+      previous
+        ? previous.map((session) =>
+            session.id === activeSession.id ? { ...session, title } : session,
+          )
+        : previous,
     );
   };
 
@@ -251,7 +349,9 @@ export default function App() {
     setDraft(text);
   };
 
-  const conversationTitle = activeSession?.title ?? "New chat";
+  if (!ready || !sessions) {
+    return <BootScreen error={bootError} />;
+  }
 
   if (!activeSession) return null;
 
@@ -295,25 +395,32 @@ export default function App() {
           <div className="topbar-title">
             <input
               className="title-input"
-              value={conversationTitle}
+              value={activeSession.title}
               onChange={(event) => renameChat(event.target.value)}
               onBlur={() => {
-                if (!conversationTitle.trim()) renameChat("New chat");
+                if (!activeSession.title.trim()) renameChat("New chat");
               }}
               aria-label="Chat title"
             />
             <span className="topbar-meta">
-              {activeSession.messages.length} messages · {modelLabel(activeSession.model)}
+              {activeSession.messages.length} messages ·{" "}
+              {modelLabel(activeSession.model)}
             </span>
           </div>
 
           <div className="topbar-right">
             <span className="connection-pill">
               <Sparkles size={13} />
-              {isTauri ? "Live" : "Preview"}
+              {isTauri ? "Postgres" : "Preview"}
             </span>
           </div>
         </header>
+
+        {storageError ? (
+          <div className="storage-banner">
+            Could not save history to PostgreSQL: {storageError}
+          </div>
+        ) : null}
 
         <ChatView
           session={activeSession}
